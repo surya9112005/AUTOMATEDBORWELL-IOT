@@ -1,19 +1,41 @@
-# Automated Borewell IOT (ESP8266 + Blynk)
+# Automated Borewell IOT — ESP8266 + Blynk Motor Controller
 
-Firmware variants for an **ESP8266-based automated borewell / water-tank motor
-controller (BMS)** with Blynk IoT dashboards, manual buttons, and an ultrasonic
-water-level sensor.
+> **Specialty:** Embedded **ESP8266 firmware** for automated borewell / overhead
+> tank motor control with **ultrasonic water-level sensing, manual/auto modes,
+> debounced push-buttons, and Blynk IoT telemetry**.
 
-## Firmware variants
+## What this repository is
 
-| File | Sensor | Auto-mode behavior |
-| --- | --- | --- |
-| `ESP8266SOURCECODEABMS` | None | Time-based: toggles the motor every 5 s (`INTERVAL`) in auto mode — early proof of concept |
-| `bmswithsensor.final` | HC-SR04 (`NewPing`) | Level-based: turns motor ON below 30% and OFF above 85%, active-low relay (`LOW` = ON) |
-| `largemodelbms.cpp` | HC-SR04 (`NewPing`) | Same thresholds as above, adapted for a 6 HP relay with inverted relay logic (`relayState = true` means OFF) |
+Three Arduino/ESP8266 firmware iterations for an automated borewell motor
+management system (BMS). The project progressed from a timed relay proof-of-concept
+to a sensor-driven level controller with inverted relay logic for a heavier
+6 HP contactor.
 
-`bmswithsensor.final` and `largemodelbms.cpp` are the two practical versions;
-choose the one matching your relay module's trigger polarity.
+## Firmware variants & evolution
+
+| File | Stage | Sensor | Auto-mode logic | Relay logic |
+| --- | --- | --- | --- | --- |
+| `ESP8266SOURCECODEABMS` | Early PoC | None | Toggles relay every `INTERVAL = 5000` ms | `relayState ? LOW : HIGH` (active-low, OFF at boot) |
+| `bmswithsensor.final` | Sensor version | HC-SR04 via `NewPing` (D1/D2, 2–200 cm) | Motor ON when gauge `< 30%`, OFF when `> 85%`, sampled every 1 s | `relayState ? LOW : HIGH` (active-low, OFF at boot) |
+| `largemodelbms.cpp` | 6 HP contactor version | HC-SR04 via `NewPing` | Same 30% / 85% hysteresis thresholds | **Inverted:** `relayState = true` means OFF, `LOW` = OFF; Blynk states inverted to match |
+
+`bmswithsensor.final` and `largemodelbms.cpp` are the practical versions; pick the
+one whose relay polarity matches your hardware.
+
+## Specialties & engineering details
+
+- **Non-linear level gauge:** `calculateEnhancedGauge(distance)` maps 50–200 cm to
+  0–50% linearly, and 2–50 cm to 50–100% quadratically for higher resolution near
+  the top of the tank; invalid readings (0 or >200 cm) return 0
+- **Hysteresis control:** separate ON (30%) and OFF (85%) thresholds prevent rapid
+  relay chatter around a single setpoint
+- **Non-blocking timing:** `millis()`-based sensor and auto-mode intervals (no
+  long `delay()` loops); `DEBOUNCE_DELAY = 50` ms for buttons
+- **Dual control:** physical `INPUT_PULLUP` buttons plus Blynk virtual pins;
+  Blynk relay control is ignored while in auto mode for safety
+- **Telemetry:** V5 sends computed gauge percentage; V3/V4 report relay/mode status
+- **Credentials externalized:** `#include "secrets.h"` (gitignored) with
+  `secrets.h.example` template
 
 ## Hardware & pin map
 
@@ -21,41 +43,36 @@ choose the one matching your relay module's trigger polarity.
 | --- | --- |
 | Relay control | `D5` |
 | Manual motor button (`INPUT_PULLUP`) | `D6` |
-| Auto/Manual mode button (`INPUT_PULLUP`) | `D0` |
+| Auto / Manual mode button (`INPUT_PULLUP`) | `D0` |
 | Ultrasonic trigger (`bmswithsensor.final`, `largemodelbms.cpp`) | `D1` |
 | Ultrasonic echo (`bmswithsensor.final`, `largemodelbms.cpp`) | `D2` |
 
 ### Blynk virtual pins
 
-| Pin | Purpose |
-| --- | --- |
-| `V1` | Relay ON/OFF control (manual mode only) |
-| `V2` | Auto/Manual mode toggle |
-| `V3` | Relay status |
-| `V4` | Mode status |
-| `V5` | Water-level gauge percentage (sensor variants) |
-
-Water-level percentage is computed non-linearly from distance (0–200 cm),
-giving finer resolution in the 0–50 cm range.
+| Pin | Direction | Meaning |
+| --- | --- | --- |
+| `V1` | In | Relay control (manual mode only) |
+| `V2` | In/Out | Auto/Manual mode toggle & status |
+| `V3` | Out | Relay status |
+| `V4` | Out | Mode status |
+| `V5` | Out | Water-level gauge % (sensor variants) |
 
 ## Setup
 
-1. Install libraries in Arduino IDE: **ESP8266 board package**, `BlynkSimpleEsp8266`,
-   and `NewPing` (for the sensor variants).
-2. Copy `secrets.h.example` to `secrets.h` and enter your WiFi SSID/password and
-   Blynk auth token. `secrets.h` is gitignored.
-3. Open the firmware variant for your relay, select your ESP8266 board and port,
-   and upload.
-4. Configure the Blynk dashboard with virtual pins V1–V5.
+1. Arduino IDE → install **ESP8266 board package**, `BlynkSimpleEsp8266`, and
+   `NewPing` (for the sensor variants).
+2. `cp secrets.h.example secrets.h` and fill in your WiFi SSID/password and Blynk
+   auth token. `secrets.h` is gitignored.
+3. Open the firmware matching your relay, select board/port, upload.
+4. Configure a Blynk dashboard with virtual pins V1–V5.
 
-**Important:** Real WiFi and Blynk credentials were previously committed in this
-repository and have been purged from the current files and full git history.
-Treat the old credentials as compromised and **rotate your Blynk token and WiFi
-password** before reusing the device.
+> **Security:** real WiFi/Blynk credentials were previously committed here and have
+> been purged from all files and git history. Treat them as compromised and
+> **rotate your Blynk token and WiFi password**.
 
 ## Safety warning
 
-Mains-voltage borewell pumps are dangerous. Use a suitably rated contactor,
+Mains-voltage borewell pumps are dangerous. Use a properly rated contactor,
 fuse/MCB, dry-run protection, and qualified electrician supervision. Do not rely
 on this prototype for unattended pump control.
 
