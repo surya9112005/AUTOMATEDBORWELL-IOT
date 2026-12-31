@@ -3,10 +3,8 @@
 #include <BlynkSimpleEsp8266.h>
 #include <NewPing.h>
 
-// WiFi and Blynk credentials
-char ssid[] = "YOUR_WIFI_SSID";
-char pass[] = "YOUR_WIFI_PASSWORD";
-char auth[] = "YOUR_BLYNK_AUTH_TOKEN";
+// WiFi and Blynk credentials (see secrets.h.example)
+#include "secrets.h"
 
 // Pin Definitions
 #define TRIG_PIN D1

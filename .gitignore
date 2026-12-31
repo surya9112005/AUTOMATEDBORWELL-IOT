@@ -1,0 +1,4 @@
+# Local credentials — never commit
+secrets.h
+.env
+.DS_Store
